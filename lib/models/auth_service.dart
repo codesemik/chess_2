@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 
 /// Firebase Authentication'ı sarmalayan basit servis.
@@ -12,7 +13,8 @@ class AuthService extends ChangeNotifier {
   AuthService._internal();
   static final AuthService instance = AuthService._internal();
 
-  User? get currentUser => FirebaseAuth.instance.currentUser;
+  User? get currentUser =>
+      Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
   String? get uid => currentUser?.uid;
   bool get isSignedIn => currentUser != null;
   bool get isAnonymous => currentUser?.isAnonymous ?? true;

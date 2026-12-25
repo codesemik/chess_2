@@ -2,97 +2,229 @@ import 'package:flutter/foundation.dart';
 import 'piece_library.dart';
 import 'collection_service.dart';
 
-/// Oyuncunun maça girerken kullanacağı dizilimi (formasyonu) tutar.
-/// Bu servis sadece "Kartlarım > Diziliş" sekmesinden değiştirilebilir;
-/// Oyun ekranı sadece burada seçilmiş kartları maça taşır.
+/// 8x8 gerçek satranç tahtasındaki 16 taşlık oyuncu dizilişini yönetir:
+///   Arka sıra: [Kale-a] [At-b] [Fil-c] [Vezir-d] [Şah-e] [Fil-f] [At-g] [Kale-h]
+///   Ön sıra:   [Piyon a .. h] (8 slot)
 ///
-/// Düzen (4 sütun x 8 satır arenada oyuncunun kendi tarafı):
-///   [DPS-Sol] [Şah] [Vezir] [DPS-Sağ]
-///   [Piyon-A] [Piyon-B] [Piyon-C] [Piyon-D]
+/// Denge kuralı: Bir orduda en fazla [maxSpecialCards] (3) özel kart bulunabilir.
 class FormationService extends ChangeNotifier {
   FormationService._internal();
   static final FormationService instance = FormationService._internal();
 
-  String dpsLeftId = PieceLibrary.goblin.id;
-  String dpsRightId = PieceLibrary.skeleArcher.id;
+  static const int maxSpecialCards = 3;
+
+  String rookLeftId = PieceLibrary.rookBasic.id;
+  String knightLeftId = PieceLibrary.knightBasic.id;
+  String bishopLeftId = PieceLibrary.bishopBasic.id;
   String queenId = PieceLibrary.queen.id;
   String kingId = PieceLibrary.king.id;
+  String bishopRightId = PieceLibrary.bishopBasic.id;
+  String knightRightId = PieceLibrary.knightBasic.id;
+  String rookRightId = PieceLibrary.rookBasic.id;
 
-  /// Piyon sırasındaki 4 slot (A, B, C, D). Varsayılan olarak hepsi normal Piyon;
-  /// istenirse Goblin gibi hem-piyon-hem-dps rolüne sahip kartlarla değiştirilebilir.
-  List<String> pawnSlotIds = List.filled(4, PieceLibrary.pawn.id, growable: false);
+  List<String> pawnSlotIds = List.filled(8, PieceLibrary.pawn.id);
 
-  Piece get dpsLeft => PieceLibrary.byId(dpsLeftId);
-  Piece get dpsRight => PieceLibrary.byId(dpsRightId);
+  Piece get rookLeft => PieceLibrary.byId(rookLeftId);
+  Piece get knightLeft => PieceLibrary.byId(knightLeftId);
+  Piece get bishopLeft => PieceLibrary.byId(bishopLeftId);
   Piece get queen => PieceLibrary.byId(queenId);
   Piece get king => PieceLibrary.byId(kingId);
+  Piece get bishopRight => PieceLibrary.byId(bishopRightId);
+  Piece get knightRight => PieceLibrary.byId(knightRightId);
+  Piece get rookRight => PieceLibrary.byId(rookRightId);
   List<Piece> get pawns => pawnSlotIds.map(PieceLibrary.byId).toList();
 
-  void setDpsLeft(String id) {
-    dpsLeftId = id;
-    notifyListeners();
+  /// Arka sıranın a..h sırasındaki 8 taşı.
+  List<Piece> get backRank => [
+        rookLeft,
+        knightLeft,
+        bishopLeft,
+        queen,
+        king,
+        bishopRight,
+        knightRight,
+        rookRight,
+      ];
+
+  /// 16 taşın tamamında şu an kaç özel yetenekli kart var?
+  int get specialCardCount {
+    int count = 0;
+    for (final p in backRank) {
+      if (p.hasSpecialAbility) count++;
+    }
+    for (final p in pawns) {
+      if (p.hasSpecialAbility) count++;
+    }
+    return count;
   }
 
-  void setDpsRight(String id) {
-    dpsRightId = id;
-    notifyListeners();
+  /// [currentSlotId] yerine [newId] koymak özel kart limitini aşar mı?
+  bool canAssign(String currentSlotId, String newId) {
+    final currentIsSpecial = PieceLibrary.byId(currentSlotId).hasSpecialAbility;
+    final newIsSpecial = PieceLibrary.byId(newId).hasSpecialAbility;
+    if (!newIsSpecial || currentIsSpecial) return true;
+    return specialCardCount < maxSpecialCards;
   }
 
-  void setQueen(String id) {
+  bool setRookLeft(String id) {
+    if (!canAssign(rookLeftId, id)) return false;
+    rookLeftId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setKnightLeft(String id) {
+    if (!canAssign(knightLeftId, id)) return false;
+    knightLeftId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setBishopLeft(String id) {
+    if (!canAssign(bishopLeftId, id)) return false;
+    bishopLeftId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setQueen(String id) {
+    if (!canAssign(queenId, id)) return false;
     queenId = id;
     notifyListeners();
+    return true;
   }
 
-  void setKing(String id) {
+  bool setKing(String id) {
+    if (!canAssign(kingId, id)) return false;
     kingId = id;
     notifyListeners();
+    return true;
   }
 
-  void setPawnSlot(int index, String id) {
+  bool setBishopRight(String id) {
+    if (!canAssign(bishopRightId, id)) return false;
+    bishopRightId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setKnightRight(String id) {
+    if (!canAssign(knightRightId, id)) return false;
+    knightRightId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setRookRight(String id) {
+    if (!canAssign(rookRightId, id)) return false;
+    rookRightId = id;
+    notifyListeners();
+    return true;
+  }
+
+  bool setPawnSlot(int index, String id) {
+    if (index < 0 || index >= 8) return false;
+    if (!canAssign(pawnSlotIds[index], id)) return false;
     final updated = List<String>.from(pawnSlotIds);
     updated[index] = id;
     pawnSlotIds = updated;
     notifyListeners();
+    return true;
   }
 
-  /// Sahip olunmayan bir kart seçili kalmışsa (ör. gelecekte kart satılabilirse)
-  /// otomatik olarak temel karta geri döner. Şimdilik kartlar satılamadığı için
-  /// bu yalnızca bir güvenlik önlemidir.
+  void setAllPawns(String id) {
+    if (PieceLibrary.byId(id).hasSpecialAbility) return;
+    pawnSlotIds = List.filled(8, id);
+    notifyListeners();
+  }
+
+  void resetToClassic() {
+    rookLeftId = PieceLibrary.rookBasic.id;
+    knightLeftId = PieceLibrary.knightBasic.id;
+    bishopLeftId = PieceLibrary.bishopBasic.id;
+    queenId = PieceLibrary.queen.id;
+    kingId = PieceLibrary.king.id;
+    bishopRightId = PieceLibrary.bishopBasic.id;
+    knightRightId = PieceLibrary.knightBasic.id;
+    rookRightId = PieceLibrary.rookBasic.id;
+    pawnSlotIds = List.filled(8, PieceLibrary.pawn.id);
+    notifyListeners();
+  }
+
   void sanitize() {
-    final collection = CollectionService.instance;
-    if (!collection.isOwnedId(dpsLeftId)) dpsLeftId = PieceLibrary.goblin.id;
-    if (!collection.isOwnedId(dpsRightId)) dpsRightId = PieceLibrary.skeleArcher.id;
-    if (!collection.isOwnedId(queenId)) queenId = PieceLibrary.queen.id;
-    if (!collection.isOwnedId(kingId)) kingId = PieceLibrary.king.id;
-    for (int i = 0; i < pawnSlotIds.length; i++) {
-      if (!collection.isOwnedId(pawnSlotIds[i])) {
-        final updated = List<String>.from(pawnSlotIds);
-        updated[i] = PieceLibrary.pawn.id;
-        pawnSlotIds = updated;
-      }
+    final c = CollectionService.instance;
+    if (!c.isOwnedId(rookLeftId)) rookLeftId = PieceLibrary.rookBasic.id;
+    if (!c.isOwnedId(knightLeftId)) knightLeftId = PieceLibrary.knightBasic.id;
+    if (!c.isOwnedId(bishopLeftId)) bishopLeftId = PieceLibrary.bishopBasic.id;
+    if (!c.isOwnedId(queenId)) queenId = PieceLibrary.queen.id;
+    if (!c.isOwnedId(kingId)) kingId = PieceLibrary.king.id;
+    if (!c.isOwnedId(bishopRightId)) bishopRightId = PieceLibrary.bishopBasic.id;
+    if (!c.isOwnedId(knightRightId)) knightRightId = PieceLibrary.knightBasic.id;
+    if (!c.isOwnedId(rookRightId)) rookRightId = PieceLibrary.rookBasic.id;
+    final updated = List<String>.from(pawnSlotIds);
+    for (int i = 0; i < 8; i++) {
+      if (!c.isOwnedId(updated[i])) updated[i] = PieceLibrary.pawn.id;
+    }
+    pawnSlotIds = updated;
+
+    // Eski kayıtlardan 3'ten fazla özel kart gelirse fazlaları klasiğe döndür.
+    int seen = 0;
+    bool keepOrReset(String id) {
+      if (!PieceLibrary.byId(id).hasSpecialAbility) return true;
+      seen++;
+      return seen <= maxSpecialCards;
+    }
+
+    if (!keepOrReset(queenId)) queenId = PieceLibrary.queen.id;
+    if (!keepOrReset(kingId)) kingId = PieceLibrary.king.id;
+    if (!keepOrReset(rookLeftId)) rookLeftId = PieceLibrary.rookBasic.id;
+    if (!keepOrReset(knightLeftId)) knightLeftId = PieceLibrary.knightBasic.id;
+    if (!keepOrReset(bishopLeftId)) bishopLeftId = PieceLibrary.bishopBasic.id;
+    if (!keepOrReset(bishopRightId)) bishopRightId = PieceLibrary.bishopBasic.id;
+    if (!keepOrReset(knightRightId)) knightRightId = PieceLibrary.knightBasic.id;
+    if (!keepOrReset(rookRightId)) rookRightId = PieceLibrary.rookBasic.id;
+    for (int i = 0; i < 8; i++) {
+      if (!keepOrReset(pawnSlotIds[i])) pawnSlotIds[i] = PieceLibrary.pawn.id;
     }
   }
 
-  // ---------------------------------------------------------------------
-  // BULUT SENKRONİZASYONU (Firestore) — bkz. CloudSyncService
-  // ---------------------------------------------------------------------
-
   Map<String, dynamic> toJson() => {
-        'dpsLeftId': dpsLeftId,
-        'dpsRightId': dpsRightId,
+        'rookLeftId': rookLeftId,
+        'knightLeftId': knightLeftId,
+        'bishopLeftId': bishopLeftId,
         'queenId': queenId,
         'kingId': kingId,
-        'pawnSlotIds': pawnSlotIds,
+        'bishopRightId': bishopRightId,
+        'knightRightId': knightRightId,
+        'rookRightId': rookRightId,
+        'pawnSlotIds': List<String>.from(pawnSlotIds),
       };
 
   void restoreFromJson(Map<String, dynamic> json) {
-    dpsLeftId = json['dpsLeftId'] as String? ?? dpsLeftId;
-    dpsRightId = json['dpsRightId'] as String? ?? dpsRightId;
+    rookLeftId = json['rookLeftId'] as String? ?? rookLeftId;
+    knightLeftId = json['knightLeftId'] as String? ?? knightLeftId;
+    bishopLeftId = json['bishopLeftId'] as String? ?? bishopLeftId;
     queenId = json['queenId'] as String? ?? queenId;
     kingId = json['kingId'] as String? ?? kingId;
+    bishopRightId = json['bishopRightId'] as String? ?? bishopRightId;
+    knightRightId = json['knightRightId'] as String? ?? knightRightId;
+    rookRightId = json['rookRightId'] as String? ?? rookRightId;
     final pawns = json['pawnSlotIds'];
-    if (pawns is List && pawns.length == pawnSlotIds.length) {
+    if (pawns is List && pawns.length == 8) {
       pawnSlotIds = pawns.map((e) => e.toString()).toList();
     }
+  }
+
+  @visibleForTesting
+  void resetForTest() {
+    rookLeftId = PieceLibrary.rookBasic.id;
+    knightLeftId = PieceLibrary.knightBasic.id;
+    bishopLeftId = PieceLibrary.bishopBasic.id;
+    queenId = PieceLibrary.queen.id;
+    kingId = PieceLibrary.king.id;
+    bishopRightId = PieceLibrary.bishopBasic.id;
+    knightRightId = PieceLibrary.knightBasic.id;
+    rookRightId = PieceLibrary.rookBasic.id;
+    pawnSlotIds = List.filled(8, PieceLibrary.pawn.id);
   }
 }

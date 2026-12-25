@@ -3,15 +3,16 @@ import '../l10n/localization_service.dart';
 import '../models/piece_library.dart';
 import '../models/collection_service.dart';
 import '../models/formation_service.dart';
-import '../models/card_level_service.dart';
+import '../theme/app_theme.dart';
 import '../utils/rarity_utils.dart';
+import '../widgets/piece_emblem.dart';
+import '../widgets/board_grid.dart';
+import '../widgets/game_ui.dart';
 import 'card_test_screen.dart';
 
-/// "Kartlarım" sekmesi: sahip olunan kartların gösterildiği Koleksiyon
-/// alt-sekmesi ve maça girecek dizilimin düzenlendiği Diziliş alt-sekmesinden
-/// oluşur. Diziliş burada, sadece burada değiştirilebilir.
+/// "Kartlarım" sekmesi: Boyanmış TCG Koleksiyonu + 8x8 Satranç Ordu Editörü.
 class CardsScreen extends StatelessWidget {
-  const CardsScreen({Key? key}) : super(key: key);
+  const CardsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -23,36 +24,37 @@ class CardsScreen extends StatelessWidget {
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                padding: const EdgeInsets.fromLTRB(16, 14, 14, 4),
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(loc('cards_title'),
-                              style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-                          Text(loc('cards_subtitle'),
-                              style: TextStyle(color: Colors.grey[400], fontSize: 12)),
+                          GameTitleText(loc('cards_title'), fontSize: 24),
+                          Text(
+                            loc('cards_subtitle'),
+                            style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                          ),
                         ],
                       ),
                     ),
-                    OutlinedButton.icon(
+                    Game3DButton(
+                      label: loc('test_lab_entry'),
+                      icon: Icons.science,
+                      variant: GameButtonVariant.arcane,
+                      height: 38,
+                      fontSize: 12,
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       onPressed: () => Navigator.of(context).push(
                         MaterialPageRoute(builder: (_) => const CardTestScreen()),
                       ),
-                      icon: const Icon(Icons.science_outlined, size: 16),
-                      label: Text(loc('test_lab_entry'), style: const TextStyle(fontSize: 12)),
                     ),
                   ],
                 ),
               ),
-              TabBar(
-                tabs: [
-                  Tab(text: loc('tab_collection')),
-                  Tab(text: loc('tab_formation')),
-                ],
+              GameSegmentedTabs(
+                tabs: [loc('tab_collection'), loc('tab_formation')],
               ),
               const Expanded(
                 child: TabBarView(
@@ -70,10 +72,6 @@ class CardsScreen extends StatelessWidget {
   }
 }
 
-// ---------------------------------------------------------------------
-// KOLEKSİYON
-// ---------------------------------------------------------------------
-
 class _CollectionView extends StatelessWidget {
   const _CollectionView();
 
@@ -83,115 +81,24 @@ class _CollectionView extends StatelessWidget {
       listenable: Listenable.merge([
         LocalizationService.instance,
         CollectionService.instance,
-        CardLevelService.instance,
       ]),
       builder: (context, _) {
         final owned = CollectionService.instance.ownedPieces;
         return GridView.builder(
-          padding: const EdgeInsets.all(12),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
           gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
             crossAxisCount: 2,
-            childAspectRatio: 0.75,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
+            childAspectRatio: 0.72,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
           ),
           itemCount: owned.length,
           itemBuilder: (context, index) {
-            final template = owned[index];
-            final color = rarityColor(template.rarity);
-            final level = CardLevelService.instance.levelOf(template.id);
-            final preview = CardLevelService.instance.previewAtCurrentLevel(template);
-
-            return GestureDetector(
-              onTap: () => _showCardDetailSheet(context, template),
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: color, width: 2),
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [color.withOpacity(0.25), Colors.black26],
-                  ),
-                ),
-                child: Stack(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(10),
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(template.emoji, style: const TextStyle(fontSize: 34)),
-                          const SizedBox(height: 6),
-                          Text(
-                            template.name,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            rarityLabel(template.rarity),
-                            style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            template.moveDescription,
-                            textAlign: TextAlign.center,
-                            style: const TextStyle(fontSize: 10),
-                          ),
-                          if (template.hasSpecialAbility) ...[
-                            const SizedBox(height: 4),
-                            Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 4),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  const Icon(Icons.auto_awesome, size: 10, color: Colors.amberAccent),
-                                  const SizedBox(width: 3),
-                                  Flexible(
-                                    child: Text(
-                                      template.abilityDescription,
-                                      textAlign: TextAlign.center,
-                                      style: const TextStyle(fontSize: 9, fontStyle: FontStyle.italic),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 6),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.favorite, size: 12, color: Colors.redAccent),
-                              Text(' ${preview.maxHp}   ', style: const TextStyle(fontSize: 11)),
-                              const Icon(Icons.bolt, size: 12, color: Colors.orangeAccent),
-                              Text(' ${preview.attackPower}', style: const TextStyle(fontSize: 11)),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                    Positioned(
-                      top: 6,
-                      right: 6,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: Colors.black87,
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: color),
-                        ),
-                        child: Text(
-                          'Lv.$level',
-                          style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            final piece = owned[index];
+            return GameCollectorCard(
+              piece: piece,
+              compact: true,
+              onTap: () => showPieceInfoDialog(context, piece),
             );
           },
         );
@@ -200,173 +107,10 @@ class _CollectionView extends StatelessWidget {
   }
 }
 
-/// Bir kartın tam detayını ve seviye yükseltme akışını gösteren alt menü.
-void _showCardDetailSheet(BuildContext context, Piece template) {
-  showModalBottomSheet(
-    context: context,
-    backgroundColor: Theme.of(context).colorScheme.surface,
-    builder: (context) {
-      return StatefulBuilder(
-        builder: (context, setSheetState) {
-          final service = CardLevelService.instance;
-          final color = rarityColor(template.rarity);
-          final level = service.levelOf(template.id);
-          final current = service.previewAtCurrentLevel(template);
-          final isMax = service.isMaxLevel(template);
-          final cost = service.costForNextLevel(template);
-          final next = isMax ? null : service.previewAtNextLevel(template);
-
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: color.withOpacity(0.25),
-                        child: Text(template.emoji, style: const TextStyle(fontSize: 28)),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(template.name,
-                                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 18)),
-                            Text('${rarityLabel(template.rarity)} · ${loc('level')} $level',
-                                style: TextStyle(fontSize: 12, color: color)),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  Text(current.moveDescription, style: const TextStyle(fontSize: 13)),
-                  if (template.hasSpecialAbility) ...[
-                    const SizedBox(height: 6),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Icon(Icons.auto_awesome, size: 14, color: Colors.amberAccent),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(current.abilityDescription,
-                              style: const TextStyle(fontSize: 13, fontStyle: FontStyle.italic)),
-                        ),
-                      ],
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: _StatColumn(
-                          title: '${loc('level')} $level',
-                          hp: current.maxHp,
-                          attack: current.attackPower,
-                          highlight: false,
-                        ),
-                      ),
-                      const Icon(Icons.arrow_forward, size: 18, color: Colors.grey),
-                      Expanded(
-                        child: _StatColumn(
-                          title: isMax
-                              ? loc('card_max_level')
-                              : '${loc('level')} ${level + 1}',
-                          hp: next?.maxHp,
-                          attack: next?.attackPower,
-                          highlight: true,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  if (isMax)
-                    Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(10),
-                        color: Colors.amberAccent.withOpacity(0.15),
-                        border: Border.all(color: Colors.amberAccent),
-                      ),
-                      child: Text(loc('card_max_level'),
-                          style: const TextStyle(fontWeight: FontWeight.bold, color: Colors.amberAccent)),
-                    )
-                  else
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton.icon(
-                        onPressed: () {
-                          final success = service.levelUp(template);
-                          if (success) {
-                            setSheetState(() {});
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text('${template.name} ${loc('card_level_up_success')}'),
-                                duration: const Duration(seconds: 1),
-                              ),
-                            );
-                          } else {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(content: Text(loc('not_enough_gold'))),
-                            );
-                          }
-                        },
-                        icon: const Icon(Icons.arrow_upward, size: 18),
-                        label: Text('${loc('card_level_up')} (${loc('gold')}: $cost)'),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          );
-        },
-      );
-    },
-  );
-}
-
-class _StatColumn extends StatelessWidget {
-  final String title;
-  final int? hp;
-  final int? attack;
-  final bool highlight;
-  const _StatColumn({required this.title, this.hp, this.attack, required this.highlight});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = highlight ? Colors.amberAccent : Colors.grey[300];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        Text(title, style: TextStyle(fontSize: 11, color: color, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            const Icon(Icons.favorite, size: 12, color: Colors.redAccent),
-            Text(' ${hp ?? '-'}   ', style: const TextStyle(fontSize: 12)),
-            const Icon(Icons.bolt, size: 12, color: Colors.orangeAccent),
-            Text(' ${attack ?? '-'}', style: const TextStyle(fontSize: 12)),
-          ],
-        ),
-      ],
-    );
-  }
-}
-
-// ---------------------------------------------------------------------
-// DİZİLİŞ
-// ---------------------------------------------------------------------
-
 class _FormationView extends StatelessWidget {
   const _FormationView();
+
+  static const _files = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
 
   @override
   Widget build(BuildContext context) {
@@ -377,86 +121,169 @@ class _FormationView extends StatelessWidget {
         CollectionService.instance,
       ]),
       builder: (context, _) {
-        final formation = FormationService.instance;
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(loc('formation_title'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(loc('formation_subtitle'), style: TextStyle(color: Colors.grey[400], fontSize: 12)),
-            const SizedBox(height: 20),
+        FormationService.instance.sanitize();
+        final f = FormationService.instance;
 
-            // DPS
+        final backSlots = [
+          (label: 'a1', role: CardRole.rook, piece: f.rookLeft, onPick: f.setRookLeft),
+          (label: 'b1', role: CardRole.knight, piece: f.knightLeft, onPick: f.setKnightLeft),
+          (label: 'c1', role: CardRole.bishop, piece: f.bishopLeft, onPick: f.setBishopLeft),
+          (label: 'd1', role: CardRole.queen, piece: f.queen, onPick: f.setQueen),
+          (label: 'e1', role: CardRole.king, piece: f.king, onPick: f.setKing),
+          (label: 'f1', role: CardRole.bishop, piece: f.bishopRight, onPick: f.setBishopRight),
+          (label: 'g1', role: CardRole.knight, piece: f.knightRight, onPick: f.setKnightRight),
+          (label: 'h1', role: CardRole.rook, piece: f.rookRight, onPick: f.setRookRight),
+        ];
+
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
+          children: [
             Row(
               children: [
                 Expanded(
-                  child: _SlotPicker(
-                    label: loc('formation_dps_left'),
-                    role: CardRole.dps,
-                    selected: formation.dpsLeft,
-                    onSelected: formation.setDpsLeft,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        loc('formation_title'),
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900),
+                      ),
+                      Text(
+                        loc('formation_subtitle'),
+                        style: const TextStyle(color: AppColors.textSecondary, fontSize: 11.5),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _SlotPicker(
-                    label: loc('formation_dps_right'),
-                    role: CardRole.dps,
-                    selected: formation.dpsRight,
-                    onSelected: formation.setDpsRight,
-                  ),
+                Game3DButton(
+                  label: loc('formation_reset_classic'),
+                  icon: Icons.restart_alt,
+                  variant: GameButtonVariant.slate,
+                  height: 36,
+                  fontSize: 11.5,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  onPressed: f.resetToClassic,
                 ),
               ],
             ),
             const SizedBox(height: 12),
-
-            // Vezir & Şah
-            Row(
-              children: [
-                Expanded(
-                  child: _SlotPicker(
-                    label: loc('formation_queen'),
-                    role: CardRole.queen,
-                    selected: formation.queen,
-                    onSelected: formation.setQueen,
+            // Özel kart limiti göstergesi (Denge kuralı: en fazla 3 özel kart)
+            GamePanel(
+              accentColor: f.specialCardCount >= FormationService.maxSpecialCards
+                  ? AppColors.gold
+                  : AppColors.emerald,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.auto_awesome,
+                    size: 18,
+                    color: f.specialCardCount >= FormationService.maxSpecialCards
+                        ? AppColors.gold
+                        : AppColors.emerald,
                   ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _SlotPicker(
-                    label: loc('formation_king'),
-                    role: CardRole.king,
-                    selected: formation.king,
-                    onSelected: formation.setKing,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-
-            Text(loc('formation_pawns'), style: const TextStyle(fontWeight: FontWeight.bold)),
-            const SizedBox(height: 10),
-            Row(
-              children: List.generate(4, (index) {
-                final slotLabels = ['slot_a', 'slot_b', 'slot_c', 'slot_d'];
-                return Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(right: index < 3 ? 8 : 0),
-                    child: _SlotPicker(
-                      label: loc(slotLabels[index]),
-                      role: CardRole.pawn,
-                      selected: PieceLibrary.byId(formation.pawnSlotIds[index]),
-                      onSelected: (id) => formation.setPawnSlot(index, id),
-                      compact: true,
+                  const SizedBox(width: 9),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${loc('formation_special_cap_title')}: ${f.specialCardCount} / ${FormationService.maxSpecialCards}',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          loc('formation_special_cap_hint'),
+                          style: const TextStyle(
+                            fontSize: 10.5,
+                            color: AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 14),
+            Text(
+              loc('formation_pawns').toUpperCase(),
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 11,
+                color: AppColors.goldSoft,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const SizedBox(height: 8),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: 8,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                childAspectRatio: 0.90,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemBuilder: (context, i) => _SlotTile(
+                label: '${_files[i]}2',
+                role: CardRole.pawn,
+                selected: PieceLibrary.byId(f.pawnSlotIds[i]),
+                onSelected: (id) => f.setPawnSlot(i, id),
+              ),
+            ),
+            const SizedBox(height: 18),
+            Text(
+              loc('formation_back_rank').toUpperCase(),
+              style: const TextStyle(
+                fontWeight: FontWeight.w900,
+                fontSize: 11,
+                color: AppColors.goldSoft,
+                letterSpacing: 1.0,
+              ),
+            ),
+            const SizedBox(height: 8),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: backSlots.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 4,
+                childAspectRatio: 0.90,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemBuilder: (context, i) {
+                final s = backSlots[i];
+                return _SlotTile(
+                  label: '${s.label} · ${roleLabel(s.role)}',
+                  role: s.role,
+                  selected: s.piece,
+                  onSelected: s.onPick,
                 );
-              }),
+              },
             ),
             const SizedBox(height: 16),
-            Text(
-              loc('formation_locked_hint'),
-              style: TextStyle(color: Colors.grey[500], fontSize: 11, fontStyle: FontStyle.italic),
+            GamePanel(
+              accentColor: AppColors.gold,
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  const Icon(Icons.balance, size: 18, color: AppColors.gold),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      loc('formation_locked_hint'),
+                      style: const TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -465,82 +292,144 @@ class _FormationView extends StatelessWidget {
   }
 }
 
-/// Tek bir formasyon slotunu (ör. "Sol DPS") temsil eder. Üzerine
-/// dokunulduğunda o role uygun ve sahip olunan kartların listelendiği
-/// bir alt menü (bottom sheet) açılır.
-class _SlotPicker extends StatelessWidget {
+class _SlotTile extends StatelessWidget {
   final String label;
   final CardRole role;
   final Piece selected;
-  final ValueChanged<String> onSelected;
-  final bool compact;
+  final bool Function(String id) onSelected;
 
-  const _SlotPicker({
+  const _SlotTile({
     required this.label,
     required this.role,
     required this.selected,
     required this.onSelected,
-    this.compact = false,
   });
 
   void _openPicker(BuildContext context) {
     final options = CollectionService.instance.ownedByRole(role);
+    final formation = FormationService.instance;
     showModalBottomSheet(
       context: context,
-      backgroundColor: Theme.of(context).colorScheme.surface,
-      builder: (context) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(label, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                const SizedBox(height: 12),
-                Wrap(
-                  spacing: 10,
-                  runSpacing: 10,
-                  children: options.map((piece) {
-                    final isSelected = piece.id == selected.id;
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(child: GameTitleText(label, fontSize: 18)),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: AppColors.gold.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: AppColors.gold.withValues(alpha: 0.6)),
+                    ),
+                    child: Text(
+                      '${formation.specialCardCount}/${FormationService.maxSpecialCards} ${loc('tag_special_short')}',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.goldSoft,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 360),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  itemCount: options.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 8),
+                  itemBuilder: (ctx, i) {
+                    final piece = options[i];
+                    final isSel = piece.id == selected.id;
+                    final allowed = formation.canAssign(selected.id, piece.id);
                     final color = rarityColor(piece.rarity);
-                    return GestureDetector(
-                      onTap: () {
-                        onSelected(piece.id);
-                        Navigator.of(context).pop();
-                      },
-                      child: Container(
-                        width: 84,
-                        padding: const EdgeInsets.symmetric(vertical: 10),
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: isSelected ? Colors.greenAccent : color, width: 2),
-                          color: isSelected ? Colors.greenAccent.withOpacity(0.15) : color.withOpacity(0.1),
-                        ),
-                        child: Column(
-                          children: [
-                            Text(piece.emoji, style: const TextStyle(fontSize: 26)),
-                            const SizedBox(height: 4),
-                            Text(
-                              piece.name,
-                              textAlign: TextAlign.center,
-                              style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold),
-                            ),
-                            if (piece.hasSpecialAbility) ...[
-                              const SizedBox(height: 2),
-                              const Icon(Icons.auto_awesome, size: 12, color: Colors.amberAccent),
+                    return Opacity(
+                      opacity: allowed ? 1.0 : 0.45,
+                      child: GestureDetector(
+                        onTap: () {
+                          if (!allowed) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text(loc('formation_special_cap_reached'))),
+                            );
+                            return;
+                          }
+                          onSelected(piece.id);
+                          Navigator.of(context).pop();
+                        },
+                        child: GamePanel(
+                          accentColor: isSel
+                              ? AppColors.emerald
+                              : (piece.hasSpecialAbility ? color : null),
+                          padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 10),
+                          child: Row(
+                            children: [
+                              PieceEmblem(piece: piece, size: 38, showStatusBadges: true),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Text(
+                                          piece.name,
+                                          style: const TextStyle(
+                                            fontSize: 13,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                        if (piece.hasSpecialAbility) ...[
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            loc('tag_special_short'),
+                                            style: TextStyle(
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w800,
+                                              color: color,
+                                            ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      piece.hasSpecialAbility
+                                          ? piece.abilityDescription
+                                          : piece.moveDescription,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        color: AppColors.textSecondary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (isSel)
+                                const Icon(Icons.check_circle, color: AppColors.emerald, size: 20)
+                              else if (!allowed)
+                                const Icon(Icons.lock_outline, color: AppColors.textMuted, size: 18),
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     );
-                  }).toList(),
+                  },
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
-        );
-      },
+        ),
+      ),
     );
   }
 
@@ -549,28 +438,29 @@ class _SlotPicker extends StatelessWidget {
     final color = rarityColor(selected.rarity);
     return GestureDetector(
       onTap: () => _openPicker(context),
-      child: Container(
-        padding: EdgeInsets.symmetric(vertical: compact ? 10 : 14, horizontal: 8),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: color, width: 2),
-          color: color.withOpacity(0.08),
-        ),
+      child: GamePanel(
+        accentColor: selected.hasSpecialAbility ? color : null,
+        padding: const EdgeInsets.all(6),
+        borderRadius: 13,
         child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Text(label, style: TextStyle(fontSize: compact ? 10 : 11, color: Colors.grey[400])),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 9.5, color: AppColors.textMuted, fontWeight: FontWeight.w700),
+            ),
             const SizedBox(height: 4),
-            Text(selected.emoji, style: TextStyle(fontSize: compact ? 22 : 28)),
-            const SizedBox(height: 2),
+            PieceEmblem(piece: selected, size: 36, showStatusBadges: true),
+            const SizedBox(height: 4),
             Text(
               selected.name,
               textAlign: TextAlign.center,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: compact ? 10 : 12, fontWeight: FontWeight.bold),
+              style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 2),
-            Icon(Icons.edit, size: compact ? 12 : 14, color: Colors.grey[500]),
           ],
         ),
       ),

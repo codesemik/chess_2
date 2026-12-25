@@ -1,6 +1,6 @@
 # ♟️ Tactical Fantasy Chess (Flutter & Firebase)
 
-[![Flutter CI](https://github.com/KULLANICI_ADIN/REPO_ADIN/actions/workflows/flutter_ci.yml/badge.svg)](https://github.com/codesemik/chess_2/actions/workflows/flutter_ci.yml)
+[![Flutter CI](https://github.com/codesemik/chess_2/actions/workflows/flutter_ci.yml/badge.svg)](https://github.com/codesemik/chess_2/actions/workflows/flutter_ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 ![Flutter](https://img.shields.io/badge/Flutter-02569B?style=flat&logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart-0175C2?style=flat&logo=dart&logoColor=white)
@@ -14,7 +14,7 @@ A cross-platform, real-time multiplayer strategy game built with **Flutter** and
 
 ## ✨ Key Features
 
-* **Custom Chess Engine & Special Units:** Extends traditional chess rules with 25+ unique characters (e.g., *Time Lord*, *Dragon Queen*, *Necromancer King*, *Catapult*, *Golem*, *Shadow Pawn*), each featuring custom movement patterns and active/passive abilities.
+* **Custom Chess Engine & Special Units:** Extends traditional chess rules with 24 unique characters (e.g., *Time Lord*, *Dragon Queen*, *Necromancer King*, *Catapult*, *Golem*, *Shadow Pawn*), each featuring custom movement patterns and active/passive abilities.
 * **Deck & Formation Builder:** Players collect unit cards, upgrade their levels, and customize their starting board formations before entering a match.
 * **Real-Time Multiplayer & Matchmaking:** Built-in matchmaking queue and live board state synchronization powered by Cloud Firestore (`matchmaking_service.dart`, `online_match_controller.dart`).
 * **Clan System & Clan Wars:** Full social infrastructure allowing players to create/join clans and participate in clan wars.
@@ -52,8 +52,8 @@ lib/
 
 1. **Clone the repository:**
    ```bash
-   git clone https://github.com/KULLANICI_ADIN/REPO_ADIN.git
-   cd REPO_ADIN
+   git clone https://github.com/codesemik/chess_2.git
+   cd chess_2
    ```
 
 2. **Install dependencies:**

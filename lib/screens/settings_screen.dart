@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import '../l10n/localization_service.dart';
 import '../models/settings_service.dart';
+import '../theme/app_theme.dart';
 
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({Key? key}) : super(key: key);
+  const SettingsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -18,25 +19,25 @@ class SettingsScreen extends StatelessWidget {
             children: [
               _SectionHeader(title: loc('settings_language')),
               Card(
-                child: Column(
-                  children: AppLanguage.values.map((lang) {
-                    final selected = LocalizationService.instance.language == lang;
-                    return RadioListTile<AppLanguage>(
-                      value: lang,
-                      groupValue: LocalizationService.instance.language,
-                      onChanged: (value) {
-                        if (value != null) LocalizationService.instance.setLanguage(value);
-                      },
-                      title: Row(
-                        children: [
-                          Text(lang.flag, style: const TextStyle(fontSize: 18)),
-                          const SizedBox(width: 8),
-                          Text(lang.label),
-                        ],
-                      ),
-                      selected: selected,
-                    );
-                  }).toList(),
+                child: RadioGroup<AppLanguage>(
+                  groupValue: LocalizationService.instance.language,
+                  onChanged: (value) {
+                    if (value != null) LocalizationService.instance.setLanguage(value);
+                  },
+                  child: Column(
+                    children: AppLanguage.values.map((lang) {
+                      return RadioListTile<AppLanguage>(
+                        value: lang,
+                        title: Row(
+                          children: [
+                            Text(lang.flag, style: const TextStyle(fontSize: 18)),
+                            const SizedBox(width: 10),
+                            Text(lang.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          ],
+                        ),
+                      );
+                    }).toList(),
+                  ),
                 ),
               ),
               const SizedBox(height: 20),
@@ -45,7 +46,7 @@ class SettingsScreen extends StatelessWidget {
                 child: Column(
                   children: [
                     SwitchListTile(
-                      secondary: const Icon(Icons.music_note),
+                      secondary: const Icon(Icons.music_note, color: AppColors.gold),
                       title: Text(loc('settings_music')),
                       value: settings.musicEnabled,
                       onChanged: settings.toggleMusic,
@@ -67,7 +68,7 @@ class SettingsScreen extends StatelessWidget {
                     ),
                     const Divider(height: 1),
                     SwitchListTile(
-                      secondary: const Icon(Icons.graphic_eq),
+                      secondary: const Icon(Icons.graphic_eq, color: AppColors.gold),
                       title: Text(loc('settings_sfx')),
                       value: settings.sfxEnabled,
                       onChanged: settings.toggleSfx,
@@ -107,12 +108,12 @@ class _SectionHeader extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8, left: 4),
       child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.bold,
-          color: Colors.grey[400],
-          letterSpacing: 0.5,
+        title.toUpperCase(),
+        style: const TextStyle(
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          color: AppColors.gold,
+          letterSpacing: 1.0,
         ),
       ),
     );

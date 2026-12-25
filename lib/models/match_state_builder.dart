@@ -1,85 +1,75 @@
 import 'piece_library.dart';
 import '../controllers/board_controller.dart';
 
-/// Bir oyuncunun Firestore'daki HAM diziliş + seviye verisinden, o
-/// oyuncunun kendi canlı [FormationService]/[CardLevelService]
-/// singleton'larına HİÇ dokunmadan bir taş seti kurar. Eşleşme sırasında
-/// hem "ben" hem "rakip" için kullanılır — rakibin verisi zaten yerel
-/// singleton'larda değil, doğrudan Firestore'dan okunuyor olacak.
+/// Bir oyuncunun Firestore'daki ham 8x8 diziliş verisinden, yerel servislere
+/// dokunmadan 16 taşlık başlangıç ordusunu kurar.
 class FormationSnapshot {
-  final List<Piece> pawns;
-  final Piece dpsLeft;
-  final Piece dpsRight;
-  final Piece queen;
-  final Piece king;
+  final List<Piece> backRank; // 8 taş: a..h
+  final List<Piece> pawns;    // 8 piyon: a..h
 
   FormationSnapshot({
+    required this.backRank,
     required this.pawns,
-    required this.dpsLeft,
-    required this.dpsRight,
-    required this.queen,
-    required this.king,
   });
 
-  factory FormationSnapshot.fromRaw(
-    Map<String, dynamic>? formationJson,
-    Map<String, dynamic>? cardLevelsJson,
-  ) {
-    final levels = <String, int>{};
-    final rawLevels = cardLevelsJson?['levels'];
-    if (rawLevels is Map) {
-      rawLevels.forEach((k, v) {
-        if (v is num) levels[k.toString()] = v.toInt();
-      });
-    }
-    int levelOf(String id) => levels[id] ?? 1;
+  factory FormationSnapshot.classic() => FormationSnapshot(
+        backRank: [
+          PieceLibrary.rookBasic,
+          PieceLibrary.knightBasic,
+          PieceLibrary.bishopBasic,
+          PieceLibrary.queen,
+          PieceLibrary.king,
+          PieceLibrary.bishopBasic,
+          PieceLibrary.knightBasic,
+          PieceLibrary.rookBasic,
+        ],
+        pawns: List.filled(8, PieceLibrary.pawn),
+      );
 
-    Piece resolve(String? id, Piece fallback) {
-      final template = (id == null) ? fallback : PieceLibrary.byId(id);
-      return template.copyWith(level: levelOf(template.id));
-    }
+  factory FormationSnapshot.fromRaw(Map<String, dynamic>? json) {
+    if (json == null) return FormationSnapshot.classic();
 
-    final rawPawnIds = formationJson?['pawnSlotIds'];
-    final pawnIds = (rawPawnIds is List) ? rawPawnIds.map((e) => e.toString()).toList() : null;
-    final pawns = List<Piece>.generate(4, (i) {
-      final id = (pawnIds != null && i < pawnIds.length) ? pawnIds[i] : null;
+    Piece resolve(String? id, Piece fallback) =>
+        (id == null) ? fallback : PieceLibrary.byId(id);
+
+    final rawPawnIds = json['pawnSlotIds'];
+    final pawnIds = (rawPawnIds is List && rawPawnIds.length == 8)
+        ? rawPawnIds.map((e) => e.toString()).toList()
+        : null;
+
+    final pawns = List<Piece>.generate(8, (i) {
+      final id = pawnIds != null ? pawnIds[i] : null;
       return resolve(id, PieceLibrary.pawn);
     });
 
-    return FormationSnapshot(
-      pawns: pawns,
-      dpsLeft: resolve(formationJson?['dpsLeftId'] as String?, PieceLibrary.goblin),
-      dpsRight: resolve(formationJson?['dpsRightId'] as String?, PieceLibrary.skeleArcher),
-      queen: resolve(formationJson?['queenId'] as String?, PieceLibrary.queen),
-      king: resolve(formationJson?['kingId'] as String?, PieceLibrary.king),
-    );
+    final backRank = [
+      resolve(json['rookLeftId'] as String?, PieceLibrary.rookBasic),
+      resolve(json['knightLeftId'] as String?, PieceLibrary.knightBasic),
+      resolve(json['bishopLeftId'] as String?, PieceLibrary.bishopBasic),
+      resolve(json['queenId'] as String?, PieceLibrary.queen),
+      resolve(json['kingId'] as String?, PieceLibrary.king),
+      resolve(json['bishopRightId'] as String?, PieceLibrary.bishopBasic),
+      resolve(json['knightRightId'] as String?, PieceLibrary.knightBasic),
+      resolve(json['rookRightId'] as String?, PieceLibrary.rookBasic),
+    ];
+
+    return FormationSnapshot(backRank: backRank, pawns: pawns);
   }
 }
 
-/// İki oyuncunun ham Firestore verisinden (kendi cihazlarındaki servislere
-/// hiç dokunmadan) bir maçın başlangıç tahta durumunu kurar ve doğrudan
-/// Firestore'a yazılabilecek düz bir haritaya çevirir.
 Map<String, dynamic> buildInitialMatchStateJson({
   required Map<String, dynamic>? whiteFormationJson,
-  required Map<String, dynamic>? whiteCardLevelsJson,
   required Map<String, dynamic>? blackFormationJson,
-  required Map<String, dynamic>? blackCardLevelsJson,
 }) {
-  final white = FormationSnapshot.fromRaw(whiteFormationJson, whiteCardLevelsJson);
-  final black = FormationSnapshot.fromRaw(blackFormationJson, blackCardLevelsJson);
+  final white = FormationSnapshot.fromRaw(whiteFormationJson);
+  final black = FormationSnapshot.fromRaw(blackFormationJson);
 
   final controller = BoardController();
-  controller.initBoardRaw(
+  controller.initBoard(
+    whiteBackRank: white.backRank,
     whitePawns: white.pawns,
-    whiteDpsLeft: white.dpsLeft,
-    whiteDpsRight: white.dpsRight,
-    whiteQueen: white.queen,
-    whiteKing: white.king,
+    blackBackRank: black.backRank,
     blackPawns: black.pawns,
-    blackDpsLeft: black.dpsLeft,
-    blackDpsRight: black.dpsRight,
-    blackQueen: black.queen,
-    blackKing: black.king,
   );
   return controller.toMatchStateJson();
 }

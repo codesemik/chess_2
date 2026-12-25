@@ -1,13 +1,5 @@
-/// Tüm kartların TEK TOPLANDIĞI yer burasıdır. Her kartın kendi tanımı
-/// `pieces/` klasöründe ayrı bir dosyada yaşar (ör. `pieces/goblin.dart`,
-/// `pieces/ejderha_kralice.dart`). Yeni bir kart eklemek istersen:
-///   1. `pieces/` altında yeni bir dosya oluştur (bir örneğini kopyala).
-///   2. Aşağıya `import` satırını ekle.
-///   3. `PieceLibrary` içindeki uygun listeye ekle.
-///
-/// Bu dosya dışındaki tüm ekranlar/servisler sadece bu dosyayı import eder
-/// (`piece_base.dart` buradan `export` edildiği için Piece, Team, Rarity,
-/// SpecialAbility gibi tipler de otomatik gelir).
+/// Oyundaki 24 kartın tek merkezi kütüphanesi.
+library;
 
 export 'pieces/piece_base.dart';
 
@@ -44,12 +36,8 @@ import 'pieces/armored_king.dart';
 import 'pieces/savasci_kral.dart';
 import 'pieces/necromancer_sah.dart';
 
-/// Oyundaki tüm kartların şablon tanımları.
-/// Mağaza, Kartlarım, Diziliş editörü, Kart Test Odası ve varsayılan
-/// dizilim burada tanımlı tekil (singleton) örnekleri referans olarak
-/// kullanır.
 class PieceLibrary {
-  // --- Başlangıç (ücretsiz / temel) kartlar — mağazada satılmaz ---
+  // --- Başlangıç (ücretsiz / temel) kartlar ---
   static final Piece pawn = pawnBasicPiece;
   static final Piece queen = queenBasicPiece;
   static final Piece king = kingBasicPiece;
@@ -57,7 +45,6 @@ class PieceLibrary {
   static final Piece bishopBasic = bishopBasicPiece;
   static final Piece rookBasic = rookBasicPiece;
 
-  /// Ücretsiz başlangıç kartları (mağazada satılmaz, herkes bunlara sahiptir).
   static final List<Piece> starterCards = [
     pawn, queen, king, knightBasic, bishopBasic, rookBasic,
   ];
@@ -92,7 +79,6 @@ class PieceLibrary {
   static final Piece savasciKral = savasciKralPiece;
   static final Piece necromancerSah = necromancerSahPiece;
 
-  /// Oyundaki tüm kartlar (koleksiyon ekranı ve test odası bunu kullanır).
   static final List<Piece> all = [
     ...starterCards,
     goblin, sipahi, madenMuhafizi, golgePiyonu,
@@ -103,18 +89,6 @@ class PieceLibrary {
     armoredKing, savasciKral, necromancerSah,
   ];
 
-  /// Sadece mağazada satılan (temel olmayan) kartlar.
-  static final List<Piece> storeItems = [
-    goblin, sipahi, madenMuhafizi, golgePiyonu,
-    pegasus, kabus,
-    skeleArcher, buyucu, saman,
-    golem, mancinik, barikat,
-    darkEnchantress, ejderhaKralice, zamanLordu,
-    armoredKing, savasciKral, necromancerSah,
-  ];
-
-  /// Mağazayı / test odasını kategori başlıklarıyla göstermek için
-  /// gruplandırılmış listeler.
   static final List<Piece> pawnTierStoreItems = [goblin, sipahi, madenMuhafizi, golgePiyonu];
   static final List<Piece> knightTierStoreItems = [pegasus, kabus];
   static final List<Piece> bishopTierStoreItems = [skeleArcher, buyucu, saman];

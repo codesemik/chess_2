@@ -1,30 +1,20 @@
 import 'dart:async';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'auth_service.dart';
 import 'profile_service.dart';
 import 'match_state_builder.dart';
 
-/// Flutter Web'de Firebase JS SDK'sından gelen hatalar, Dart tarafına
-/// "Dart exception thrown from converted Future..." gibi anlamsız bir
-/// sarmalayıcı mesajla düşer; asıl hata bu nesnenin `.error` alanında
-/// saklıdır. Bunu (varsa) açığa çıkarır, yoksa normal `toString()`'e döner.
 String describeMatchmakingError(Object e) {
   try {
     final dynamic d = e;
     final boxed = d.error;
     if (boxed != null) return '$e  |  gerçek hata: $boxed';
-  } catch (_) {
-    // `.error` alanı yoksa (native platformlarda genelde olmaz) sorun değil.
-  }
+  } catch (_) {}
   return e.toString();
 }
 
-/// Bir kuyruk kaydının `joinedAt` zaman damgasına göre "hayalet" (uygulaması
-/// kapanmış/çökmüş, terk edilmiş) sayılıp sayılmayacağını hesaplar. Firestore'a
-/// hiç dokunmaz — bu yüzden doğrudan, sahte veriyle birim testi yazılabilir.
-/// `joinedAt` null ise (sunucu zaman damgası henüz onaylanmamış taze bir
-/// kayıt olabilir) BİLEREK false döner.
 bool isQueueEntryStale(
   DateTime? joinedAt, {
   required DateTime now,
@@ -34,29 +24,14 @@ bool isQueueEntryStale(
   return now.difference(joinedAt) > staleAfter;
 }
 
-/// Gerçek oyuncuları birbiriyle eşleştiren servis. Sunucu tarafı (Cloud
-/// Functions) kullanmadan, tamamen Firestore İŞLEMLERİ (transactions) ile
-/// çalışır — bu yüzden ücretsiz (Spark) planla tam uyumludur.
-///
-/// Akış:
-///  1) Oyuncu "Savaş"a basınca `matchmaking_queue/{uid}` altına kendi
-///     kaydını yazar ve kendi kaydını dinlemeye başlar.
-///  2) Kuyrukta BAŞKA bekleyen biri var mı diye bakar; varsa bir Firestore
-///     transaction'ı içinde onunla eşleşmeyi (ve maç dokümanını) atomik
-///     olarak oluşturmayı dener.
-///  3) Kimseyi bulamazsa pasif bekler: başka biri onu bulup eşleştirdiğinde
-///     kendi kuyruk kaydındaki `matchId` alanı dolar, bunu dinleyerek haberdar olur.
+/// ELO tabanlı gerçek zamanlı eşleştirme + Arkadaşlarla 6 haneli özel oda (1v1).
 class MatchmakingService {
   MatchmakingService._internal();
   static final MatchmakingService instance = MatchmakingService._internal();
 
-  /// Bir kuyruk kaydı bu süreden daha eskiyse "hayalet" (uygulama temiz
-  /// kapatılmadan/çökerek terk edilmiş) sayılır ve otomatik silinir. Normal
-  /// eşleşme birkaç saniye içinde olur; bu eşik sadece gerçekten terk
-  /// edilmiş kayıtları yakalayacak kadar cömert tutuldu.
   static const Duration _staleAfter = Duration(seconds: 90);
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  FirebaseFirestore get _firestore => FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _queueCol =>
       _firestore.collection('matchmaking_queue');
@@ -64,13 +39,17 @@ class MatchmakingService {
       _firestore.collection('users');
   CollectionReference<Map<String, dynamic>> get _matchesCol =>
       _firestore.collection('matches');
+  CollectionReference<Map<String, dynamic>> get _roomsCol =>
+      _firestore.collection('private_rooms');
 
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _queueSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSub;
   Timer? _retryTimer;
   bool _searching = false;
+  DateTime? _searchStartedAt;
+  String? _activeRoomCode;
 
-  /// Kuyruğa girer ve eşleşme arar. Bulununca [onMatched] (matchId ile),
-  /// bir hata olursa [onError] çağrılır. [cancel] ile aramadan vazgeçilebilir.
+  /// ELO dereceli eşleştirme kuyruğuna girer.
   Future<void> findMatch({
     required void Function(String matchId) onMatched,
     required void Function(Object error) onError,
@@ -82,12 +61,13 @@ class MatchmakingService {
     }
 
     _searching = true;
+    _searchStartedAt = DateTime.now();
     try {
       await _queueCol.doc(uid).set({
         'uid': uid,
         'displayName': ProfileService.instance.name,
         'avatar': ProfileService.instance.avatar,
-        'trophies': ProfileService.instance.trophies,
+        'elo': ProfileService.instance.elo,
         'joinedAt': FieldValue.serverTimestamp(),
         'matchId': null,
       });
@@ -105,11 +85,7 @@ class MatchmakingService {
           }
         },
         onError: (Object e) {
-          // KRİTİK: Bu olmadan bir izin/bağlantı hatası sessizce yutulur ve
-          // ekran sonsuza dek "Rakip Aranıyor" da kalır — hiçbir geri
-          // bildirim gelmez. Artık hem terminale yazdırıyor hem UI'a
-          // (onError callback'i ile) bildiriyoruz.
-          debugPrint('MatchmakingService: kuyruk dinleme hatası: ${describeMatchmakingError(e)}');
+          debugPrint('MatchmakingService hata: ${describeMatchmakingError(e)}');
           if (_searching) {
             _searching = false;
             _retryTimer?.cancel();
@@ -118,14 +94,8 @@ class MatchmakingService {
         },
       );
 
-      // İlk deneme: kuyrukta o an bekleyen biri var mı diye bak.
       await _tryPairWithWaitingOpponent(uid);
 
-      // KRİTİK: Tek seferlik arama yeterli DEĞİL. İki oyuncu neredeyse aynı
-      // anda "Savaş"a basarsa, ikisi de birbirinin kuyruğa henüz yazdığını
-      // GÖREMEDEN arayıp "kimse yok" sonucuna varabilir ve sonsuza dek pasif
-      // beklemede kalabilir (hiçbir hata fırlamadan!). Bunu önlemek için,
-      // eşleşene kadar birkaç saniyede bir yeniden dener.
       _retryTimer?.cancel();
       _retryTimer = Timer.periodic(const Duration(seconds: 3), (_) {
         if (!_searching) {
@@ -134,11 +104,122 @@ class MatchmakingService {
         }
         _tryPairWithWaitingOpponent(uid);
       });
-    } catch (e, stackTrace) {
+    } catch (e) {
       _searching = false;
       debugPrint('MatchmakingService.findMatch hata: ${describeMatchmakingError(e)}');
-      debugPrint('$stackTrace');
       onError(e);
+    }
+  }
+
+  /// Arkadaşla 1v1 için 6 haneli özel oda oluşturur ve rakip katıldığında [onMatched] çağırır.
+  Future<String?> createPrivateRoom({
+    required void Function(String matchId) onMatched,
+    required void Function(Object error) onError,
+  }) async {
+    final uid = AuthService.instance.uid;
+    if (uid == null) {
+      onError(StateError('Oturum açılmamış'));
+      return null;
+    }
+
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    final rng = Random();
+    final code = List.generate(6, (_) => chars[rng.nextInt(chars.length)]).join();
+    _activeRoomCode = code;
+
+    try {
+      await _roomsCol.doc(code).set({
+        'hostUid': uid,
+        'hostName': ProfileService.instance.name,
+        'hostAvatar': ProfileService.instance.avatar,
+        'hostElo': ProfileService.instance.elo,
+        'matchId': null,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      await _roomSub?.cancel();
+      _roomSub = _roomsCol.doc(code).snapshots().listen(
+        (snap) {
+          final matchId = snap.data()?['matchId'];
+          if (matchId is String) {
+            _roomSub?.cancel();
+            _activeRoomCode = null;
+            onMatched(matchId);
+          }
+        },
+        onError: onError,
+      );
+      return code;
+    } catch (e) {
+      _activeRoomCode = null;
+      onError(e);
+      return null;
+    }
+  }
+
+  /// 6 haneli özel oda koduna katılır ve iki arkadaş arasında maçı başlatır.
+  Future<String?> joinPrivateRoom(String rawCode) async {
+    final uid = AuthService.instance.uid;
+    if (uid == null) return null;
+    final code = rawCode.trim().toUpperCase();
+    if (code.length < 4) return null;
+
+    final roomRef = _roomsCol.doc(code);
+    final matchRef = _matchesCol.doc();
+
+    try {
+      await _firestore.runTransaction((tx) async {
+        final roomSnap = await tx.get(roomRef);
+        if (!roomSnap.exists) throw StateError('Oda bulunamadı');
+        final room = roomSnap.data()!;
+        if (room['matchId'] != null) throw StateError('Oda dolu');
+        final hostUid = room['hostUid'] as String;
+        if (hostUid == uid) throw StateError('Kendi odana katılamazsın');
+
+        final hostUser = await tx.get(_usersCol.doc(hostUid));
+        final guestUser = await tx.get(_usersCol.doc(uid));
+
+        final initialState = buildInitialMatchStateJson(
+          whiteFormationJson: hostUser.data()?['formation'] as Map<String, dynamic>?,
+          blackFormationJson: guestUser.data()?['formation'] as Map<String, dynamic>?,
+        );
+
+        tx.set(matchRef, {
+          'whiteUid': hostUid,
+          'blackUid': uid,
+          'whiteName': room['hostName'] ?? '?',
+          'blackName': ProfileService.instance.name,
+          'whiteAvatar': room['hostAvatar'] ?? '🦁',
+          'blackAvatar': ProfileService.instance.avatar,
+          'whiteElo': room['hostElo'] ?? 1000,
+          'blackElo': ProfileService.instance.elo,
+          'isRated': false,
+          'status': 'active',
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'whiteLastSeen': FieldValue.serverTimestamp(),
+          'blackLastSeen': FieldValue.serverTimestamp(),
+          ...initialState,
+        });
+
+        tx.update(roomRef, {'matchId': matchRef.id});
+      });
+      return matchRef.id;
+    } catch (e) {
+      debugPrint('MatchmakingService.joinPrivateRoom hata: ${describeMatchmakingError(e)}');
+      return null;
+    }
+  }
+
+  Future<void> cancelPrivateRoom() async {
+    await _roomSub?.cancel();
+    _roomSub = null;
+    final code = _activeRoomCode;
+    _activeRoomCode = null;
+    if (code != null) {
+      try {
+        await _roomsCol.doc(code).delete();
+      } catch (_) {}
     }
   }
 
@@ -148,45 +229,49 @@ class MatchmakingService {
     return isQueueEntryStale(joinedAt.toDate(), now: DateTime.now());
   }
 
+  int _eloTolerance() {
+    final started = _searchStartedAt;
+    if (started == null) return 200;
+    final waitedSec = DateTime.now().difference(started).inSeconds;
+    if (waitedSec < 10) return 150;
+    if (waitedSec < 20) return 350;
+    return 9999; // 20 sn sonra herhangi bir rakiple eşleş
+  }
+
   Future<void> _tryPairWithWaitingOpponent(String myUid) async {
-    // NOT: Burada BİLEREK orderBy('joinedAt') kullanmıyoruz. `where` +
-    // farklı bir alanda `orderBy` birlikte kullanılırsa Firestore, sen
-    // Console'da manuel oluşturmadıkça sorguyu reddeden bir "composite
-    // index" ister. Sıra adaleti (en eski bekleyen önce) yerine basitlik
-    // tercih edildi — MVP için yeterli.
     final candidates = await _queueCol
         .where('matchId', isEqualTo: null)
-        .limit(5)
+        .limit(10)
         .get();
 
-    debugPrint(
-        'MatchmakingService: kuyrukta ${candidates.docs.length} kayıt bulundu '
-        '(kendim dahil): ${candidates.docs.map((d) => d.id).toList()}');
+    final myElo = ProfileService.instance.elo;
+    final tolerance = _eloTolerance();
 
+    final validDocs = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     for (final doc in candidates.docs) {
       if (doc.id == myUid) continue;
-      if (!_searching) return; // Bu sırada eşleştiysek (başkası bizi buldu) dur.
-
       if (_isStale(doc.data())) {
-        // Uygulaması kapanan/çöken bir oyuncunun kuyrukta sonsuza dek kalan
-        // "hayalet" kaydı. Bununla eşleşmeyi denemenin anlamı yok — sil ve
-        // sıradaki adaya geç. Bu, tam da "boşken bile hep arama yapıyor"
-        // sorununu kaynağında (ve kalıcı olarak, tüm oyuncular için)
-        // temizler.
-        debugPrint('MatchmakingService: ${doc.id} hayalet kayıt, temizleniyor.');
         await _queueCol.doc(doc.id).delete().catchError((_) {});
         continue;
       }
-
-      debugPrint('MatchmakingService: ${doc.id} ile eşleşme deneniyor...');
-      final success = await _tryTransactionalMatch(myUid, doc.id);
-      if (success) {
-        debugPrint('MatchmakingService: eşleşme BAŞARILI (${doc.id} ile).');
-        return;
+      final candElo = (doc.data()['elo'] as num?)?.toInt() ?? 1000;
+      if ((candElo - myElo).abs() <= tolerance) {
+        validDocs.add(doc);
       }
     }
-    // Uygun kimse bulunamadı: pasif bekliyoruz, başka biri bizi bulacak
-    // (ya da 3 saniye sonra tekrar aranacak, bkz. findMatch).
+
+    // En yakın ELO'lu adayı önce dene.
+    validDocs.sort((a, b) {
+      final ea = (a.data()['elo'] as num?)?.toInt() ?? 1000;
+      final eb = (b.data()['elo'] as num?)?.toInt() ?? 1000;
+      return (ea - myElo).abs().compareTo((eb - myElo).abs());
+    });
+
+    for (final doc in validDocs) {
+      if (!_searching) return;
+      final success = await _tryTransactionalMatch(myUid, doc.id);
+      if (success) return;
+    }
   }
 
   Future<bool> _tryTransactionalMatch(String myUid, String candidateUid) async {
@@ -207,39 +292,40 @@ class MatchmakingService {
           throw StateError('Zaten eşleşmiş');
         }
         if (_isStale(candidateQueueSnap.data())) {
-          // Savunma amaçlı ikinci kontrol: ön-filtreden (dışarıdaki liste
-          // taramasından) bu transaction'a kadar geçen sürede kayıt
-          // hayalet hâle gelmiş olabilir (nadir ama mümkün). Aynı anda hem
-          // temizle hem "bu aday uygun değil" diye bildir.
           tx.delete(candidateQueueRef);
-          throw StateError('Hayalet kayıt (temizlendi)');
+          throw StateError('Hayalet kayıt');
         }
 
         final myUserSnap = await tx.get(_usersCol.doc(myUid));
         final candidateUserSnap = await tx.get(_usersCol.doc(candidateUid));
-        final myData = myUserSnap.data();
-        final candidateData = candidateUserSnap.data();
+
+        // Rastgele renk ataması (50/50 Beyaz/Siyah adaleti).
+        final iAmWhite = Random().nextBool();
+        final whiteUid = iAmWhite ? myUid : candidateUid;
+        final blackUid = iAmWhite ? candidateUid : myUid;
+        final whiteQueue = iAmWhite ? myQueueSnap.data() : candidateQueueSnap.data();
+        final blackQueue = iAmWhite ? candidateQueueSnap.data() : myQueueSnap.data();
+        final whiteUser = iAmWhite ? myUserSnap.data() : candidateUserSnap.data();
+        final blackUser = iAmWhite ? candidateUserSnap.data() : myUserSnap.data();
 
         final initialState = buildInitialMatchStateJson(
-          whiteFormationJson: myData?['formation'] as Map<String, dynamic>?,
-          whiteCardLevelsJson: myData?['cardLevels'] as Map<String, dynamic>?,
-          blackFormationJson: candidateData?['formation'] as Map<String, dynamic>?,
-          blackCardLevelsJson: candidateData?['cardLevels'] as Map<String, dynamic>?,
+          whiteFormationJson: whiteUser?['formation'] as Map<String, dynamic>?,
+          blackFormationJson: blackUser?['formation'] as Map<String, dynamic>?,
         );
 
         tx.set(matchRef, {
-          'whiteUid': myUid,
-          'blackUid': candidateUid,
-          'whiteName': myQueueSnap.data()?['displayName'] ?? '?',
-          'blackName': candidateQueueSnap.data()?['displayName'] ?? '?',
-          'whiteAvatar': myQueueSnap.data()?['avatar'] ?? '🦁',
-          'blackAvatar': candidateQueueSnap.data()?['avatar'] ?? '🦁',
+          'whiteUid': whiteUid,
+          'blackUid': blackUid,
+          'whiteName': whiteQueue?['displayName'] ?? '?',
+          'blackName': blackQueue?['displayName'] ?? '?',
+          'whiteAvatar': whiteQueue?['avatar'] ?? '🦁',
+          'blackAvatar': blackQueue?['avatar'] ?? '🦁',
+          'whiteElo': whiteQueue?['elo'] ?? 1000,
+          'blackElo': blackQueue?['elo'] ?? 1000,
+          'isRated': true,
           'status': 'active',
           'createdAt': FieldValue.serverTimestamp(),
           'updatedAt': FieldValue.serverTimestamp(),
-          // Maç daha yeni kurulduğu için ikisi de "az önce buradaydı"
-          // sayılır — yoksa ilk kalp atışı gelene kadar (birkaç saniye)
-          // rakip yanlışlıkla "bağlantısı kopmuş" görünebilir.
           'whiteLastSeen': FieldValue.serverTimestamp(),
           'blackLastSeen': FieldValue.serverTimestamp(),
           ...initialState,
@@ -250,28 +336,11 @@ class MatchmakingService {
       });
       return true;
     } catch (e) {
-      final description = describeMatchmakingError(e);
-      // NOT: Firestore'un web SDK'sı, transaction içinde fırlatılan Dart
-      // hatalarını bazen JS tarafından geçirip sarmalıyor — bu yüzden
-      // "beklenen mi beklenmeyen mi" ayrımını TİP kontrolüyle değil, hata
-      // metninin içeriğine bakarak yapıyoruz (daha güvenilir).
-      final isExpectedContention = description.contains('Kuyruk kaydı bulunamadı') ||
-          description.contains('Zaten eşleşmiş') ||
-          description.contains('Hayalet kayıt');
-      if (isExpectedContention) {
-        // Bu BİLEREK fırlatılan, beklenen bir "yarış durumu": aday az önce
-        // başkasıyla eşleşmiş. Gerçek bir hata DEĞİL.
-        debugPrint('MatchmakingService: aday uygun değil (normal): $description');
-      } else {
-        // Beklenmeyen bir hata (ör. izin reddi, ağ sorunu). Bunu tekrar
-        // tekrar görüyorsan asıl sorun muhtemelen burada.
-        debugPrint('MatchmakingService: BEKLENMEYEN eşleşme hatası: $description');
-      }
+      debugPrint('MatchmakingService tx: ${describeMatchmakingError(e)}');
       return false;
     }
   }
 
-  /// Aramadan vazgeçilince ("İptal" butonu) çağrılır.
   Future<void> cancel() async {
     _searching = false;
     _retryTimer?.cancel();

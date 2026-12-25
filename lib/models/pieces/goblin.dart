@@ -1,17 +1,13 @@
 import 'piece_base.dart';
 
-/// 👺 Goblin — Yetenek yok. At tarzı ("L") sıçrar. Hem piyon sırasına
-/// hem DPS slotuna yerleştirilebilen tek karttır.
+/// 👺 Goblin — Normal Piyon gibi oynar; maçta 1 kez At gibi (L) sıçrayabilir.
 final Piece goblinPiece = Piece(
   id: 'goblin',
   nameKey: 'piece_goblin',
-  type: PieceType.custom,
   team: Team.white,
-  moveStyle: MoveStyle.knightStyle,
+  moveStyle: MoveStyle.pawnStyle,
   emoji: '👺',
-  hp: 2,
-  maxHp: 2,
-  attackPower: 1,
   rarity: Rarity.common,
-  roles: const [CardRole.pawn, CardRole.dps],
+  roles: const [CardRole.pawn],
+  ability: SpecialAbility.goblinLeap,
 );

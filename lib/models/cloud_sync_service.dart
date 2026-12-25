@@ -1,20 +1,16 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'auth_service.dart';
 import 'collection_service.dart';
-import 'card_level_service.dart';
 import 'formation_service.dart';
+import 'cosmetic_service.dart';
 import 'profile_service.dart';
 import 'settings_service.dart';
 import '../l10n/localization_service.dart';
 
-/// Oyuncu verisini (altın, kartlar, seviyeler, diziliş, profil, ayarlar,
-/// dil) Firestore'daki `users/{uid}` dokümanıyla senkronize eder.
-///
-/// Açılışta [loadAndAttach] bir kez çağrılır: önce buluttaki veri yerel
-/// servislere yüklenir, sonra bu servislerden HERHANGİ biri değişince
-/// (kısa bir gecikmeyle/"debounce") otomatik olarak buluta yazılır.
-/// Böylece ekranlarda "kaydet" butonuna hiç gerek kalmaz.
+/// Oyuncu verisini (altın, kartlar, 8x8 diziliş, kozmetikler, ELO/profil,
+/// ayarlar, dil) Firestore'daki `users/{uid}` dokümanıyla senkronize eder.
 class CloudSyncService {
   CloudSyncService._internal();
   static final CloudSyncService instance = CloudSyncService._internal();
@@ -26,9 +22,8 @@ class CloudSyncService {
   DocumentReference<Map<String, dynamic>> get _userDoc =>
       FirebaseFirestore.instance.collection('users').doc(AuthService.instance.uid);
 
-  /// main.dart tarafından, [AuthService.ensureSignedIn] çağrıldıktan hemen
-  /// sonra, `runApp`'ten önce çağrılmalıdır.
   Future<void> loadAndAttach() async {
+    if (Firebase.apps.isEmpty || AuthService.instance.uid == null) return;
     _loading = true;
     try {
       final snap = await _userDoc.get();
@@ -38,26 +33,40 @@ class CloudSyncService {
           _applyRemoteData(data);
         }
       } else {
-        // İlk kez giriş yapıyor: mevcut varsayılan durumu hemen buluta yaz
-        // ki `users/{uid}` dokümanı baştan itibaren var olsun.
         await _saveNow();
       }
     } catch (_) {
-      // Bulut okunamadıysa (ör. ilk açılışta internet yok) yerel
-      // varsayılanlarla devam edilir; bağlantı gelince otomatik senkronize
-      // olur (Firestore'un çevrimdışı önbelleği sayesinde).
+      // Çevrimdışıysa yerel varsayılanlarla devam edilir.
     }
     _loading = false;
 
     if (!_attached) {
       _attached = true;
       CollectionService.instance.addListener(_scheduleSave);
-      CardLevelService.instance.addListener(_scheduleSave);
       FormationService.instance.addListener(_scheduleSave);
+      CosmeticService.instance.addListener(_scheduleSave);
       ProfileService.instance.addListener(_scheduleSave);
       SettingsService.instance.addListener(_scheduleSave);
       LocalizationService.instance.addListener(_scheduleSave);
     }
+  }
+
+  /// Hesap değiştirildiğinde (giriş / çıkış) önceki kullanıcının verisini
+  /// yeni hesabın üstüne yazmamak için bekleyen kaydı iptal edip buluttan
+  /// taze yükler.
+  Future<void> reloadForCurrentUser() async {
+    _saveTimer?.cancel();
+    if (Firebase.apps.isEmpty || AuthService.instance.uid == null) return;
+    _loading = true;
+    try {
+      final snap = await _userDoc.get();
+      if (snap.exists && snap.data() != null) {
+        _applyRemoteData(snap.data()!);
+      } else {
+        await _saveNow();
+      }
+    } catch (_) {}
+    _loading = false;
   }
 
   void _applyRemoteData(Map<String, dynamic> data) {
@@ -65,13 +74,13 @@ class CloudSyncService {
     if (collection is Map) {
       CollectionService.instance.restoreFromJson(Map<String, dynamic>.from(collection));
     }
-    final cardLevels = data['cardLevels'];
-    if (cardLevels is Map) {
-      CardLevelService.instance.restoreFromJson(Map<String, dynamic>.from(cardLevels));
-    }
     final formation = data['formation'];
     if (formation is Map) {
       FormationService.instance.restoreFromJson(Map<String, dynamic>.from(formation));
+    }
+    final cosmetics = data['cosmetics'];
+    if (cosmetics is Map) {
+      CosmeticService.instance.restoreFromJson(Map<String, dynamic>.from(cosmetics));
     }
     final profile = data['profile'];
     if (profile is Map) {
@@ -89,30 +98,25 @@ class CloudSyncService {
 
   void _scheduleSave() {
     if (_loading) return;
-    if (AuthService.instance.uid == null) return;
+    if (Firebase.apps.isEmpty || AuthService.instance.uid == null) return;
     _saveTimer?.cancel();
     _saveTimer = Timer(const Duration(milliseconds: 800), _saveNow);
   }
 
-  /// Herhangi bir yerden anında (gecikmesiz) kaydetmek gerekirse (ör. bir
-  /// maç bitip kupa/altın güncellendiğinde) bu doğrudan çağrılabilir.
   Future<void> saveNow() => _saveNow();
 
   Future<void> _saveNow() async {
-    if (AuthService.instance.uid == null) return;
+    if (Firebase.apps.isEmpty || AuthService.instance.uid == null) return;
     try {
       await _userDoc.set({
         'collection': CollectionService.instance.toJson(),
-        'cardLevels': CardLevelService.instance.toJson(),
         'formation': FormationService.instance.toJson(),
+        'cosmetics': CosmeticService.instance.toJson(),
         'profile': ProfileService.instance.toJson(),
         'settings': SettingsService.instance.toJson(),
         'language': LocalizationService.instance.language.name,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
-    } catch (_) {
-      // Çevrimdışıysa Firestore SDK'sı yazmayı yerel önbelleğe alır ve
-      // bağlantı gelince otomatik olarak buluta gönderir.
-    }
+    } catch (_) {}
   }
 }

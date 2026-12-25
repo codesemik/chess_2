@@ -1,17 +1,13 @@
 import 'piece_base.dart';
 
-/// 🗿 Kaya Golem — Yetenek yok. Kale tarzı düz sınırsız hareket eder,
-/// yüksek canlı bir tank.
+/// 🗿 Kaya Golem — Sarsıntı İtişi: hamle sonrasında hareket yönündeki bitişik rakip şah-dışı taşı 1 kare geri iter.
 final Piece golemPiece = Piece(
   id: 'golem',
   nameKey: 'piece_golem',
-  type: PieceType.custom,
   team: Team.white,
   moveStyle: MoveStyle.rookStyle,
   emoji: '🗿',
-  hp: 4,
-  maxHp: 4,
-  attackPower: 1,
   rarity: Rarity.epic,
-  roles: const [CardRole.dps],
+  roles: const [CardRole.rook],
+  ability: SpecialAbility.quakePush,
 );

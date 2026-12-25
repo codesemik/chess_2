@@ -1,100 +1,106 @@
 import '../../l10n/localization_service.dart';
 
-/// Bu dosya sadece TEMEL YAPI TAŞLARINI içerir: enum'lar ve [Piece] sınıfı.
-/// Gerçek taş tanımları (Piyon, Vezir, Goblin, Ejderha Kraliçe, vb.) bu
-/// klasördeki KENDİ ayrı dosyalarında yaşar (ör. `pawn.dart`, `goblin.dart`).
-/// Hepsini tek yerden görmek için `../piece_library.dart` dosyasına bakabilirsin.
+/// Temel taş yapı taşları: enum'lar ve 1-HP satranç modeli [Piece].
+/// Her kart tek vuruşta yenir (klasik satranç); stratejik farklılık
+/// hareket stilleri ve özel yeteneklerden gelir (seviye/P2W yoktur).
 
 enum Team { white, black }
 
-enum PieceType { pawn, king, queen, custom }
-
-/// Bir taşın satrançtaki gerçek hareket mantığını belirler.
-/// Board controller, hangi karelere gidilebileceğini bu değere göre hesaplar.
+/// Bir taşın satrançtaki temel hareket deseni.
 enum MoveStyle {
   kingStyle,   // Her yöne 1 kare (Şah)
   queenStyle,  // Düz + çapraz, sınırsız (Vezir)
-  pawnStyle,   // İleri hareket, çapraz vuruş (Piyon)
-  rookStyle,   // Düz, sınırsız (Kale mantığı)
-  bishopStyle, // Çapraz, sınırsız (Fil mantığı)
-  knightStyle, // L şeklinde sıçrama (At mantığı)
+  pawnStyle,   // İleri hareket, çapraz yeme (Piyon)
+  rookStyle,   // Düz, sınırsız (Kale)
+  bishopStyle, // Çapraz, sınırsız (Fil)
+  knightStyle, // L şeklinde sıçrama (At)
 }
 
 enum Rarity { common, rare, epic, legendary, mythic }
 
-/// Bir kartın "Diziliş" (formasyon) ekranında hangi slot(lar)a
-/// yerleştirilebileceğini belirler. Bazı kartlar (ör. Goblin) birden
-/// fazla role sahip olabilir; hem piyon sırasında hem DPS slotunda kullanılabilir.
-enum CardRole { pawn, dps, queen, king }
+/// 8x8 satranç dizilişinde bir kartın yerleşebileceği taş rolü.
+enum CardRole { pawn, rook, knight, bishop, queen, king }
 
-/// Kartların taşıdığı özel yetenekler. Her yeteneğin somut mantığı
-/// [BoardController] içinde uygulanır; bu enum sadece "hangi kart hangi
-/// yeteneğe sahip" eşlemesini tutar.
+/// 1-HP gerçek 8x8 satrançta dengeli, tek-kullanımlık ağırlıklı özel yetenekler.
 enum SpecialAbility {
   none,
-  cavalryRush,        // Sipahi: ilk hamlede 3 kare düz sıçrama
-  stoneSkin,           // Maden Muhafızı: ilk ölümcül vuruşu absorbe eder
-  blindSpotStrike,     // Gölge Piyonu: önündeki taşın üzerinden 2 kare çapraz vuruş
-  windGlideShield,     // Pegasus: iniş karesi çevresindeki dost piyonlara kalkan
-  fearAura,            // Kabus: iniş karesi çevresindeki rakipleri 1 tur kilitler
-  mirrorReflection,    // Büyücü: oyunda 1 kez dik/yatay 1 kare kayma
-  spiritPath,          // Şaman: ölü dost piyon varsa çapraz yön kırma
-  catapultStrike,      // Mancınık Kulesi: hareket etmeden 3 kare uzağa vuruş
-  barricade,           // Barikat Kalesi: bitişiğini rakip atlardan korur
-  flameLine,           // Ejderha Kraliçe: vuruş sonrası arkasındaki kareyi ateşe verir
-  rewind,              // Zaman Lordu: oyunda 1 kez son hamleyi geri alır
-  lastStand,           // Savaşçı Kral: şah çekildiğinde bitişik tehdidi yiyebilir
-  soulSummon,          // Ölüçağıran Şah: piyon kalmadıysa iskelet piyon çağırır
+  goblinLeap,        // Goblin: maçta 1 kez At gibi (L) sıçrama (Şah hariç)
+  cavalryRush,       // Sipahi: ilk hamlede 3 kare ileri sıçrama
+  stoneSkin,         // Maden Muhafızı: maçta 1 kez ilk yenilme girişimini engeller
+  blindSpotStrike,   // Gölge Piyonu: maçta 1 kez önündeki taşın üzerinden 2 kare çapraz yeme
+  windGlideShield,   // Pegasus: maçta 1 kez taş yiyince komşu dost piyonlara 1 tur kalkan
+  fearAura,          // Kabus: maçta 1 kez taş yiyince komşu rakip piyon/at/fili 1 tur dondurur
+  crossbowSnipe,     // Okçu İskelet: maçta 1 kez yerinde kalarak 2 kare çaprazdaki düşmanı vurur
+  mirrorReflection,  // Büyücü: maçta 1 kez dik/yatay 1 kare boş kareye kayma
+  spiritPath,        // Şaman: maçta 1 kez (ölü piyon varsa) çaprazda 90° yön kırar
+  quakePush,         // Kaya Golem: maçta 1 kez önündeki rakip şah-dışı taşı 1 kare geri iter
+  catapultStrike,    // Mancınık Kulesi: en fazla 2 kare gider; maçta 1 kez 3 kare uzaktan vurur
+  barricade,         // Barikat Kalesi: ortogonal bitişik dostları rakip atlardan korur
+  shadowSwap,        // Kara Büyücü: maçta 1 kez en fazla 2 kare mesafedeki dost taşla yer değiştirir
+  flameLine,         // Ejderha Kraliçe: maçta 1 kez taş yiyince arkasındaki kareyi 1 tur ateşe verir
+  timeStep,          // Zaman Lordu: maçta 1 kez At gibi (L) sıçrayabilir
+  royalGuard,        // Zırhlı Şah: maçta 1 kez şah altındayken 2 kare güvenli boş kareye sıçrar
+  lastStand,         // Savaşçı Kral: maçta 1 kez şah altındayken bitişik (1 kare) tehdidi yok eder
+  soulSummon,        // Ölüçağıran Şah: piyon kalmadıysa maçta 1 kez boş bitişik kareye iskelet piyon çağırır
 }
 
 class Piece {
   final String id;
-  final String nameKey; // Localization anahtarı (ör: 'piece_goblin')
-  final PieceType type;
+  final String nameKey;
   final Team team;
   final MoveStyle moveStyle;
   final String emoji;
   final Rarity rarity;
   final List<CardRole> roles;
   final SpecialAbility ability;
-  int hp;
-  int maxHp;
-  int attackPower;
 
-  // --- Maç-içi geçici durum (her yeni maçta copyWith ile sıfırlanır) ---
-  int level = 1;              // Kartın seviyesi (1-3). Can/vuruş/yetenek gücünü belirler.
-  int usesRemaining = 1;      // "Oyunda N kez" yetenekler için kalan kullanım hakkı
-  int stoneSkinCharges = 1;   // Taş Deri'nin kaç ölümcül vuruşu absorbe edebileceği
-  int shieldTurns = 0;        // >0 ise bir sonraki hasar yok sayılır
-  int frozenTurns = 0;        // >0 ise bu taş hareket edemez
+  // --- Maç-içi durum (her yeni maçta sıfırlanır) ---
+  bool hasMoved = false;
+  int usesRemaining = 1;
+  int stoneSkinCharges = 1;
+  int shieldTurns = 0;
+  int frozenTurns = 0;
 
   Piece({
     required this.id,
     required this.nameKey,
-    required this.type,
     required this.team,
     required this.moveStyle,
     required this.emoji,
-    required this.hp,
-    required this.maxHp,
-    required this.attackPower,
     this.rarity = Rarity.common,
     this.roles = const [],
     this.ability = SpecialAbility.none,
   });
 
-  /// Ekranda gösterilecek, aktif dile göre çevrilmiş isim.
   String get name => loc(nameKey);
 
-  /// KRİTİK: Bir taşın "Şah" sayılıp sayılmadığı HER ZAMAN role göre kontrol
-  /// edilmeli, [type] alanına göre değil — çünkü Zırhlı Şah, Savaşçı Kral gibi
-  /// varyasyonların [type]'ı tarihsel nedenlerle [PieceType.custom] olabilir.
-  /// Şah çekme, mat kontrolü ve oyun sonu mantığı SADECE bunu kullanmalı.
   bool get isKingPiece => roles.contains(CardRole.king);
-
-  /// Aynı mantık Piyon türevleri (Sipahi, Maden Muhafızı, Goblin vb.) için:
-  /// terfi (promotion) ve "piyon kalmadı mı" kontrolleri SADECE bunu kullanmalı.
   bool get isPawnPiece => roles.contains(CardRole.pawn);
+  bool get isRookPiece => roles.contains(CardRole.rook);
+  bool get isKnightPiece => roles.contains(CardRole.knight);
+  bool get isBishopPiece => roles.contains(CardRole.bishop);
+  bool get isQueenPiece => roles.contains(CardRole.queen);
+
+  /// Satranç cebirsel notasyonu için standart harf kodu.
+  String get notationLetter {
+    if (isKingPiece) return 'K';
+    if (isQueenPiece) return 'Q';
+    if (isRookPiece) return 'R';
+    if (isBishopPiece) return 'B';
+    if (isKnightPiece) return 'N';
+    return '';
+  }
+
+  /// Yapay zeka ve materyal sayacı için yaklaşık taş değeri.
+  int get materialValue {
+    if (isKingPiece) return 20000;
+    if (isQueenPiece) return 900;
+    if (isRookPiece) return 500;
+    if (isBishopPiece) return 330;
+    if (isKnightPiece) return 320;
+    if (moveStyle == MoveStyle.knightStyle) return 220; // Goblin piyon slotunda
+    return 100;
+  }
 
   String get moveDescription {
     switch (moveStyle) {
@@ -114,36 +120,51 @@ class Piece {
   }
 
   bool get hasSpecialAbility => ability != SpecialAbility.none;
-
-  /// [specialUsed] artık [usesRemaining] üzerinden HESAPLANIR: seviyeli bir
-  /// kart, "oyunda 1 kez" yeteneğini seviyesi kadar kez kullanabilir.
   bool get specialUsed => usesRemaining <= 0;
-
-  /// [stoneSkinUsed] de aynı şekilde [stoneSkinCharges] üzerinden hesaplanır.
   bool get stoneSkinUsed => stoneSkinCharges <= 0;
 
-  /// Tek kullanımlık bir yeteneği (Ayna Yansıması, Geri Sarma, Ruh Çağırma)
-  /// tüketir. Board controller, eski `piece.specialUsed = true` yerine
-  /// bunu çağırır.
+  bool get isAbilityDepleted {
+    switch (ability) {
+      case SpecialAbility.none:
+      case SpecialAbility.barricade:
+        return false;
+      case SpecialAbility.cavalryRush:
+        return hasMoved;
+      case SpecialAbility.stoneSkin:
+        return stoneSkinUsed;
+      case SpecialAbility.goblinLeap:
+      case SpecialAbility.blindSpotStrike:
+      case SpecialAbility.windGlideShield:
+      case SpecialAbility.fearAura:
+      case SpecialAbility.crossbowSnipe:
+      case SpecialAbility.mirrorReflection:
+      case SpecialAbility.spiritPath:
+      case SpecialAbility.quakePush:
+      case SpecialAbility.catapultStrike:
+      case SpecialAbility.shadowSwap:
+      case SpecialAbility.flameLine:
+      case SpecialAbility.timeStep:
+      case SpecialAbility.royalGuard:
+      case SpecialAbility.lastStand:
+      case SpecialAbility.soulSummon:
+        return specialUsed;
+    }
+  }
+
   void consumeUse() {
     if (usesRemaining > 0) usesRemaining--;
   }
 
-  /// Taş Deri'nin bir ölümcül vuruşunu tüketir.
   void consumeStoneSkinCharge() {
     if (stoneSkinCharges > 0) stoneSkinCharges--;
   }
 
   String get abilityDescription {
-    final base = _baseAbilityDescription;
-    if (base.isEmpty || level <= 1) return base;
-    return '$base  •  ${loc('level')} $level';
-  }
-
-  String get _baseAbilityDescription {
     switch (ability) {
       case SpecialAbility.none:
         return '';
+      case SpecialAbility.goblinLeap:
+        return loc('ability_goblin_leap');
       case SpecialAbility.cavalryRush:
         return loc('ability_cavalry_rush');
       case SpecialAbility.stoneSkin:
@@ -154,18 +175,26 @@ class Piece {
         return loc('ability_wind_glide');
       case SpecialAbility.fearAura:
         return loc('ability_fear_aura');
+      case SpecialAbility.crossbowSnipe:
+        return loc('ability_crossbow_snipe');
       case SpecialAbility.mirrorReflection:
         return loc('ability_mirror_reflection');
       case SpecialAbility.spiritPath:
         return loc('ability_spirit_path');
+      case SpecialAbility.quakePush:
+        return loc('ability_quake_push');
       case SpecialAbility.catapultStrike:
         return loc('ability_catapult_strike');
       case SpecialAbility.barricade:
         return loc('ability_barricade');
+      case SpecialAbility.shadowSwap:
+        return loc('ability_shadow_swap');
       case SpecialAbility.flameLine:
         return loc('ability_flame_line');
-      case SpecialAbility.rewind:
-        return loc('ability_rewind');
+      case SpecialAbility.timeStep:
+        return loc('ability_time_step');
+      case SpecialAbility.royalGuard:
+        return loc('ability_royal_guard');
       case SpecialAbility.lastStand:
         return loc('ability_last_stand');
       case SpecialAbility.soulSummon:
@@ -173,52 +202,34 @@ class Piece {
     }
   }
 
-  // Klonlama yardımı (Maç başında taşları tahtaya kopyalayarak dizmek için).
-  // Maç-içi geçici durumlar (kalkan, kilit) her zaman sıfırdan başlar;
-  // böylece kütüphanedeki şablon asla kirlenmez. [level] verilirse can,
-  // vuruş gücü ve yetenek kullanım hakları buna göre yükseltilir.
-  Piece copyWith({Team? newTeam, String? newId, int level = 1}) {
-    final bonus = level - 1; // Seviye 1 = bonus yok, Seviye 2 = +1, Seviye 3 = +2
-    final p = Piece(
+  Piece _instantiate({Team? newTeam, String? newId}) {
+    return Piece(
       id: newId ?? id,
       nameKey: nameKey,
-      type: type,
       team: newTeam ?? team,
       moveStyle: moveStyle,
       emoji: emoji,
-      hp: maxHp + bonus,
-      maxHp: maxHp + bonus,
-      attackPower: attackPower + bonus,
       rarity: rarity,
       roles: roles,
       ability: ability,
     );
-    p.level = level;
-    p.usesRemaining = level;
-    p.stoneSkinCharges = level;
+  }
+
+  /// Yeni maç başlangıcı için temiz bir kopya oluşturur.
+  Piece copyWith({Team? newTeam, String? newId}) {
+    final p = _instantiate(newTeam: newTeam, newId: newId);
+    p.hasMoved = false;
+    p.usesRemaining = 1;
+    p.stoneSkinCharges = 1;
+    p.shieldTurns = 0;
+    p.frozenTurns = 0;
     return p;
   }
 
-  /// Zaman Lordu'nun "Geri Sarma" yeteneği için: taşın MEVCUT (maç-içi)
-  /// durumunu (can, kalkan, kilit, seviye, kullanım hakları dahil) birebir
-  /// kopyalar. [copyWith]'ten farkı budur; oradaki geçici durumu sıfırlar,
-  /// bu ise korur.
+  /// Maç-içi mevcut durumu birebir koruyarak klonlar (simülasyon / geri sarma).
   Piece clone() {
-    final p = Piece(
-      id: id,
-      nameKey: nameKey,
-      type: type,
-      team: team,
-      moveStyle: moveStyle,
-      emoji: emoji,
-      hp: hp,
-      maxHp: maxHp,
-      attackPower: attackPower,
-      rarity: rarity,
-      roles: roles,
-      ability: ability,
-    );
-    p.level = level;
+    final p = _instantiate();
+    p.hasMoved = hasMoved;
     p.usesRemaining = usesRemaining;
     p.stoneSkinCharges = stoneSkinCharges;
     p.shieldTurns = shieldTurns;
@@ -226,54 +237,16 @@ class Piece {
     return p;
   }
 
-  /// [copyWith]'ten farkı: bu, can/seviye/yetenek durumunu SIFIRDAN
-  /// hesaplamaz, taşı OLDUĞU GİBİ (zaten hesaplanmış durumuyla) kopyalar;
-  /// sadece takım/id değiştirir. Çevrimiçi bir maçın başlangıç durumunu,
-  /// her iki oyuncunun da kendi (buluttan okunan) seviyeleriyle doğru
-  /// şekilde kurmak için kullanılır — bkz. `match_state_builder.dart`.
-  Piece copyForPlacement({Team? newTeam, String? newId}) {
-    final p = Piece(
-      id: newId ?? id,
-      nameKey: nameKey,
-      type: type,
-      team: newTeam ?? team,
-      moveStyle: moveStyle,
-      emoji: emoji,
-      hp: hp,
-      maxHp: maxHp,
-      attackPower: attackPower,
-      rarity: rarity,
-      roles: roles,
-      ability: ability,
-    );
-    p.level = level;
-    p.usesRemaining = usesRemaining;
-    p.stoneSkinCharges = stoneSkinCharges;
-    return p;
-  }
-
-  // ---------------------------------------------------------------------
-  // ÇEVRİMİÇİ MAÇ SENKRONİZASYONU (Firestore)
-  // ---------------------------------------------------------------------
-
-  /// Bu taşın TAM mevcut durumunu (can, seviye, kalkan, kilit, kullanım
-  /// hakları dahil) Firestore'a yazılabilir düz bir haritaya çevirir.
-  /// Kendi kendine yeterlidir — kütüphaneye (PieceLibrary) hiç ihtiyaç
-  /// duymadan [Piece.fromJson] ile birebir geri kurulabilir.
   Map<String, dynamic> toJson() => {
         'id': id,
         'nameKey': nameKey,
-        'type': type.name,
         'team': team.name,
         'moveStyle': moveStyle.name,
         'emoji': emoji,
         'rarity': rarity.name,
         'roles': roles.map((r) => r.name).toList(),
         'ability': ability.name,
-        'hp': hp,
-        'maxHp': maxHp,
-        'attackPower': attackPower,
-        'level': level,
+        'hasMoved': hasMoved,
         'usesRemaining': usesRemaining,
         'stoneSkinCharges': stoneSkinCharges,
         'shieldTurns': shieldTurns,
@@ -284,24 +257,31 @@ class Piece {
     final p = Piece(
       id: json['id'] as String,
       nameKey: json['nameKey'] as String,
-      type: PieceType.values.byName(json['type'] as String),
       team: Team.values.byName(json['team'] as String),
       moveStyle: MoveStyle.values.byName(json['moveStyle'] as String),
       emoji: json['emoji'] as String,
-      hp: (json['hp'] as num).toInt(),
-      maxHp: (json['maxHp'] as num).toInt(),
-      attackPower: (json['attackPower'] as num).toInt(),
       rarity: Rarity.values.byName(json['rarity'] as String? ?? 'common'),
       roles: (json['roles'] as List? ?? [])
-          .map((r) => CardRole.values.byName(r as String))
+          .map((r) => CardRole.values.firstWhere(
+                (v) => v.name == r,
+                orElse: () => CardRole.pawn,
+              ))
           .toList(),
-      ability: SpecialAbility.values.byName(json['ability'] as String? ?? 'none'),
+      ability: _parseAbility(json['ability'] as String? ?? 'none'),
     );
-    p.level = (json['level'] as num?)?.toInt() ?? 1;
-    p.usesRemaining = (json['usesRemaining'] as num?)?.toInt() ?? p.level;
-    p.stoneSkinCharges = (json['stoneSkinCharges'] as num?)?.toInt() ?? p.level;
+    p.hasMoved = json['hasMoved'] as bool? ?? false;
+    p.usesRemaining = (json['usesRemaining'] as num?)?.toInt() ?? 1;
+    p.stoneSkinCharges = (json['stoneSkinCharges'] as num?)?.toInt() ?? 1;
     p.shieldTurns = (json['shieldTurns'] as num?)?.toInt() ?? 0;
     p.frozenTurns = (json['frozenTurns'] as num?)?.toInt() ?? 0;
     return p;
+  }
+
+  static SpecialAbility _parseAbility(String raw) {
+    if (raw == 'rewind') return SpecialAbility.timeStep;
+    return SpecialAbility.values.firstWhere(
+      (a) => a.name == raw,
+      orElse: () => SpecialAbility.none,
+    );
   }
 }
